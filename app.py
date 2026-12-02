@@ -11,7 +11,7 @@ import streamlit as st
 
 import strategy
 
-st.set_page_config(page_title="Defensive Portfolio Explorer", page_icon="🛡️", layout="wide")
+st.set_page_config(page_title="Defensive Portfolio Explorer", page_icon="assets/favicon.png", layout="wide")
 
 # ---------------------------------------------------------------------------
 # Design tokens (see .claude/skills/finance-dashboard-design/SKILL.md)
