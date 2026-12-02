@@ -1,0 +1,11 @@
+# Python
+.venv/
+venv/
+__pycache__/
+*.pyc
+
+# macOS
+.DS_Store
+
+# Third-party design reference screenshots (used locally by the design skill, not ours to publish)
+design/
