@@ -31,7 +31,7 @@ SERIES_2_FILL = "rgba(124,92,252,0.08)"
 st.markdown(
     """
 <style>
-.block-container { padding-top: 2rem; padding-bottom: 3rem; max-width: 1280px; }
+.block-container { padding-top: 4.75rem; padding-bottom: 3rem; max-width: 1280px; }
 [data-testid="stSidebar"] { background: #FFFFFF; border-right: 1px solid #ECEDF0; }
 /* Cards: st.container(border=True, key="card_...") gets the class st-key-card_... */
 [class*="st-key-card"] {
