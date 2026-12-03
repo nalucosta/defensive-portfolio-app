@@ -38,7 +38,7 @@ st.markdown(
     background: #FFFFFF; border: 1px solid #ECEDF0 !important; border-radius: 16px !important;
     box-shadow: 0 1px 2px rgba(16,24,40,0.04); padding: 20px 22px !important;
 }
-.brand { display:flex; align-items:center; gap:10px; font-weight:700; font-size:20px; color:#111; margin: 0 0 18px 0; }
+.brand { display:flex; align-items:center; gap:10px; font-weight:700; font-size:20px; color:#111; margin: 22px 0 18px 0; }
 .brand-mark { width:32px; height:32px; border-radius:10px; background:#111; color:#fff;
               display:flex; align-items:center; justify-content:center; font-size:16px; }
 .page-title { font-size: 28px; font-weight: 600; color:#111; margin: 0; }
@@ -63,10 +63,12 @@ st.markdown(
 .kpi.dark .up { color:#4ADE80; }
 .down { color:#DC2626; font-weight:600; }
 .kpi.dark .down { color:#F87171; }
-.card-title { font-size:15px; font-weight:600; color:#111; margin-bottom:2px; }
-.card-sub { font-size:12px; color:#8A8F98; margin-bottom:6px; }
-.legend { font-size:12px; color:#1A1A1A; text-align:right; }
-.dot { display:inline-block; width:8px; height:8px; border-radius:50%; margin:0 5px 0 12px; }
+.card-title { font-size:15px; font-weight:600; color:#111; line-height:1.5; }
+.card-sub { font-size:12px; color:#8A8F98; margin:2px 0 8px 0; }
+.card-head { display:flex; justify-content:space-between; align-items:baseline; gap:16px; }
+.legend { font-size:12px; color:#1A1A1A; display:flex; gap:14px; white-space:nowrap; }
+.legend-item { display:inline-flex; align-items:center; }
+.dot { display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:6px; }
 .note { background:#111; color:#fff; border-radius:16px; padding:18px; margin-top:18px; font-size:12px; line-height:1.5; }
 .note b { font-size:14px; display:block; margin-bottom:6px; }
 .note span { color:#B4B8BF; }
@@ -155,20 +157,19 @@ def kpi_card(label, value, delta, icon, dark=False, baseline=None):
 
 
 def card_header(title, sub=None, legend=None):
-    left, right = st.columns([3, 2])
-    with left:
-        st.markdown(f'<div class="card-title">{title}</div>'
-                    + (f'<div class="card-sub">{sub}</div>' if sub else ""), unsafe_allow_html=True)
-    if legend:
-        with right:
-            items = "".join(f'<span class="dot" style="background:{c}"></span>{n}' for n, c in legend)
-            st.markdown(f'<div class="legend">{items}</div>', unsafe_allow_html=True)
+    items = "".join(f'<span class="legend-item"><span class="dot" style="background:{c}"></span>{n}</span>'
+                    for n, c in (legend or []))
+    st.markdown(
+        f'<div class="card-head"><div class="card-title">{title}</div><div class="legend">{items}</div></div>'
+        + (f'<div class="card-sub">{sub}</div>' if sub else ""),
+        unsafe_allow_html=True,
+    )
 
 
 def style_fig(fig, height=320, yformat=None):
     fig.update_layout(
         height=height,
-        margin=dict(l=0, r=8, t=8, b=0),
+        margin=dict(l=12, r=12, t=8, b=4),
         paper_bgcolor="rgba(0,0,0,0)",
         plot_bgcolor="rgba(0,0,0,0)",
         font=dict(family="Inter, sans-serif", size=12, color=MUTED),
@@ -180,7 +181,7 @@ def style_fig(fig, height=320, yformat=None):
                      showspikes=True, spikemode="across", spikedash="dash",
                      spikecolor="#C4C7CE", spikethickness=1)
     fig.update_yaxes(showgrid=True, gridcolor=BORDER, showline=False, zeroline=False,
-                     ticks="", tickformat=yformat)
+                     ticks="", tickformat=yformat, automargin=True)
     return fig
 
 
@@ -323,7 +324,7 @@ with st.container(border=True, key="card_growth"):
 c1, c2 = st.columns(2)
 with c1:
     with st.container(border=True, key="card_drawdown"):
-        card_header("Drawdowns", "Decline from previous peak (quantstats method)",
+        card_header("Drawdowns", "Decline from previous peak (quantstats)",
                     legend=[("Portfolio", ACCENT), ("SPY", SERIES_2)])
         dd_p = strategy.drawdown_series(bt["p_net"])
         dd_b = strategy.drawdown_series(bt["bench_rets"])
@@ -349,7 +350,7 @@ with c2:
         style_fig(fig, height=280)
         fig.update_yaxes(tickformat=".2f", row=1, col=1)
         fig.update_yaxes(tickformat=".0f", ticksuffix="%", row=2, col=1)
-        fig.update_layout(margin=dict(l=0, r=8, t=22, b=0))
+        fig.update_layout(margin=dict(l=12, r=12, t=22, b=4))
         fig.update_annotations(font=dict(size=12, color=MUTED), x=0, xanchor="left")
         show_fig(fig)
 

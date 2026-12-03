@@ -43,12 +43,15 @@ Type scale: page title 26–28 px / 600; card title 15 px / 600; KPI value 26 px
 
 **KPI card**: title row (label left, a small square icon box at the right on a light grey `#F4F5F7` tile, or a white tile on the hero card), then the value, then the delta line `+3.16% vs SPY` where only the number is coloured.
 
+**Card header**: title and legend in one flex row (`justify-content: space-between`, baseline-aligned), subtitle on its own full-width line below. Keep every subtitle to one line so side-by-side cards stay the same height. Avoid `st.columns` for headers: the narrow column wraps the subtitle.
+
 **Chart card**: card title on the left and a legend on the right with small coloured dots. Charts use:
 - clean lines, 2–2.5 px, primary series with a soft area fill down to the axis, secondary line thinner. The references use spline smoothing, but keep financial series (prices, wealth, drawdowns) as straight `linear` segments: a spline overshoots and would show values that never happened
 - horizontal gridlines only, in `border` colour; no vertical gridlines, no axis lines
 - muted 11–12 px tick labels; y-axis formatted (`$`, `%`, `x`)
 - unified hover with a white tooltip card and a dashed vertical spike line
 - transparent plot/paper background so the white card shows through
+- keep at least 12 px left/right margin with `automargin=True` on the y-axis: Plotly measures tick labels before the web font loads, and with a zero margin Safari cuts off the first characters ("$8.00" shows as "8.00")
 
 **Table / list card**: header row in muted 12 px, rows separated by hairlines, numbers right-aligned, status-like values coloured green/red.
 
