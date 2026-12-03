@@ -7,6 +7,7 @@ Run locally with:  streamlit run app.py
 import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
+from plotly.subplots import make_subplots
 import streamlit as st
 
 import strategy
@@ -335,17 +336,21 @@ with c1:
 
 with c2:
     with st.container(border=True, key="card_rolling"):
-        card_header("Rolling 60-month beta and alpha", "Beta vs SPY (left) · alpha in % p.a. (right)",
+        card_header("Rolling 60-month beta and alpha", "Excess returns over BIL · alpha annualized",
                     legend=[("Beta", INK), ("Alpha", ACCENT)])
         r_beta, r_alpha = strategy.rolling_beta_alpha(bt["p_net"], bt["bench_rets"], bt["rf_rets"])
-        fig = go.Figure()
-        fig.add_trace(go.Scatter(x=r_beta.index, y=r_beta, name="Beta", line=dict(color=INK, width=2),
-                                 hovertemplate="%{y:.2f}"))
-        fig.add_trace(go.Scatter(x=r_alpha.index, y=1200 * r_alpha, name="Alpha (% p.a.)", yaxis="y2",
-                                 line=dict(color=ACCENT, width=2), hovertemplate="%{y:.2f}%"))
-        style_fig(fig, height=280, yformat=".2f")
-        fig.update_layout(yaxis2=dict(overlaying="y", side="right", showgrid=False, zeroline=False,
-                                      ticksuffix="%", tickformat=".1f", tickfont=dict(color=MUTED)))
+        # Two stacked panels sharing the x-axis, as in the notebook (plt.subplots(2, 1, sharex=True))
+        fig = make_subplots(rows=2, cols=1, shared_xaxes=True, vertical_spacing=0.14,
+                            subplot_titles=("Rolling 60-month beta", "Rolling 60-month alpha (% p.a.)"))
+        fig.add_trace(go.Scatter(x=r_beta.index, y=r_beta, name="Beta", line=dict(color=INK, width=1.8),
+                                 hovertemplate="%{y:.2f}"), row=1, col=1)
+        fig.add_trace(go.Scatter(x=r_alpha.index, y=1200 * r_alpha, name="Alpha", line=dict(color=ACCENT, width=1.8),
+                                 hovertemplate="%{y:.2f}%"), row=2, col=1)
+        style_fig(fig, height=280)
+        fig.update_yaxes(tickformat=".2f", row=1, col=1)
+        fig.update_yaxes(tickformat=".0f", ticksuffix="%", row=2, col=1)
+        fig.update_layout(margin=dict(l=0, r=8, t=22, b=0))
+        fig.update_annotations(font=dict(size=12, color=MUTED), x=0, xanchor="left")
         show_fig(fig)
 
 # ---------------------------------------------------------------------------
