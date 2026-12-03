@@ -77,7 +77,7 @@ st.markdown(
 .total.ok { background:#F0FDF4; color:#166534; }
 .total.warn { background:#FFFBEB; color:#92400E; }
 .muted { color:#8A8F98; }
-.footer { font-size:12px; color:#8A8F98; text-align:center; margin:18px 0 0 0; line-height:1.6; }
+.footer { font-size:12px; color:#8A8F98; text-align:center; margin:18px 0 0 0; line-height:1.6; text-wrap:balance; }
 table.metrics { width:100%; border-collapse:collapse; font-size:14px; border:none !important; }
 table.metrics th, table.metrics td { border-left:none !important; border-right:none !important; border-top:none !important; background:transparent !important; }
 table.metrics th { font-size:12px; font-weight:500; color:#8A8F98; text-align:right; padding:10px 8px;
@@ -404,8 +404,7 @@ with st.container(border=True, key="card_summary"):
     )
 
 st.markdown(
-    '<div class="footer">Data: Yahoo Finance via yfinance, monthly adjusted prices. '
-    'Backtested, hypothetical results; past performance does not guarantee future results. '
-    'For educational purposes only, not investment advice.</div>',
+    '<div class="footer">Data: Yahoo Finance (yfinance) · Hypothetical backtest; past performance does not '
+    'guarantee future results · For educational purposes only, not investment advice.</div>',
     unsafe_allow_html=True,
 )
