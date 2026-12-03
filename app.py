@@ -7,6 +7,7 @@ Run locally with:  streamlit run app.py
 import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
+from plotly.subplots import make_subplots
 import streamlit as st
 
 import strategy
@@ -69,6 +70,14 @@ st.markdown(
 .note { background:#111; color:#fff; border-radius:16px; padding:18px; margin-top:18px; font-size:12px; line-height:1.5; }
 .note b { font-size:14px; display:block; margin-bottom:6px; }
 .note span { color:#B4B8BF; }
+.kpi-base { font-size:11px; color:#8A8F98; margin-top:6px; padding-top:6px; border-top:1px solid #ECEDF0; }
+.kpi.dark .kpi-base { color:#B4B8BF; border-top-color:#2F2F2F; }
+.kpi-icon svg { display:block; }
+.total { font-size:13px; padding:8px 12px; border-radius:10px; margin:2px 0 14px 0; }
+.total.ok { background:#F0FDF4; color:#166534; }
+.total.warn { background:#FFFBEB; color:#92400E; }
+.muted { color:#8A8F98; }
+.footer { font-size:12px; color:#8A8F98; text-align:center; margin:18px 0 0 0; line-height:1.6; }
 table.metrics { width:100%; border-collapse:collapse; font-size:14px; border:none !important; }
 table.metrics th, table.metrics td { border-left:none !important; border-right:none !important; border-top:none !important; background:transparent !important; }
 table.metrics th { font-size:12px; font-weight:500; color:#8A8F98; text-align:right; padding:10px 8px;
@@ -124,12 +133,24 @@ def delta_html(diff, good, text):
     return f'<span class="{cls}">{text}</span> vs SPY'
 
 
-def kpi_card(label, value, delta, icon, dark=False):
+# Line icons (Lucide, ISC licence), drawn in the current text colour
+_SVG = ('<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" '
+        'stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">{}</svg>')
+ICONS = {
+    "return": _SVG.format('<polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/>'),
+    "volatility": _SVG.format('<path d="M22 12h-4l-3 9L9 3l-3 9H2"/>'),
+    "sharpe": _SVG.format('<path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/>'),
+    "drawdown": _SVG.format('<polyline points="22 17 13.5 8.5 8.5 13.5 2 7"/><polyline points="16 17 22 17 22 11"/>'),
+}
+
+
+def kpi_card(label, value, delta, icon, dark=False, baseline=None):
+    base = f'<div class="kpi-base">Notebook: {baseline}</div>' if baseline else ""
     return f"""
 <div class="kpi{' dark' if dark else ''}">
   <div class="kpi-head"><div class="kpi-label">{label}</div><div class="kpi-icon">{icon}</div></div>
   <div class="kpi-value">{value}</div>
-  <div class="kpi-delta">{delta}</div>
+  <div class="kpi-delta">{delta}</div>{base}
 </div>"""
 
 
@@ -174,40 +195,49 @@ with st.sidebar:
     st.markdown('<div class="brand"><div class="brand-mark">◐</div>Defensive Portfolio</div>',
                 unsafe_allow_html=True)
 
+    # Defaults live in session state (not in value=) so the reset button can restore them
+    DEFAULTS = {f"w_{t}": float(w0 * 100) for t, w0 in zip(strategy.TICKERS, strategy.W_TARGET)}
+    DEFAULTS.update({"tc_pct": strategy.TC * 100, "freq": "Quarterly"})
+    for k, v in DEFAULTS.items():
+        st.session_state.setdefault(k, v)
+
+    def reset_inputs():
+        for k, v in DEFAULTS.items():
+            st.session_state[k] = v
+
     st.markdown("**Target weights (%)**")
-    raw_w = []
-    for t, w0 in zip(strategy.TICKERS, strategy.W_TARGET):
-        raw_w.append(st.number_input(strategy.ASSET_NAMES[t], min_value=0.0, max_value=100.0,
-                                     value=float(w0 * 100), step=5.0, format="%.0f", key=f"w_{t}"))
+    raw_w = [st.number_input(strategy.ASSET_NAMES[t], min_value=0.0, max_value=100.0,
+                             step=5.0, format="%.0f", key=f"w_{t}") for t in strategy.TICKERS]
     total = sum(raw_w)
     if total <= 0:
         st.error("At least one weight must be above 0%.")
         st.stop()
-    if abs(total - 100) > 1e-9:
-        st.warning(f"Weights sum to {total:.0f}%. They are rescaled to 100% for the backtest.")
+    if abs(total - 100) < 1e-9:
+        st.markdown('<div class="total ok">Total <b>100%</b></div>', unsafe_allow_html=True)
+    else:
+        st.markdown(f'<div class="total warn">Total <b>{total:.0f}%</b> · rescaled to 100% for the backtest</div>',
+                    unsafe_allow_html=True)
     w_target = np.array(raw_w) / total
 
-    tc_bps = st.slider("Transaction cost per trade (%)", min_value=0.0, max_value=1.0,
-                       value=strategy.TC * 100, step=0.05, format="%.2f%%")
-    tc = tc_bps / 100
+    tc = st.slider("Transaction cost per trade (%)", min_value=0.0, max_value=1.0,
+                   step=0.05, format="%.2f%%", key="tc_pct") / 100
 
-    freq = st.selectbox("Rebalancing frequency", options=list(REBALANCE_OPTIONS),
-                        index=list(REBALANCE_OPTIONS).index("Quarterly"))
+    freq = st.selectbox("Rebalancing frequency", options=list(REBALANCE_OPTIONS), key="freq")
     rebalance_months = REBALANCE_OPTIONS[freq]
+
+    is_default = (np.allclose(w_target, strategy.W_TARGET) and np.isclose(tc, strategy.TC)
+                  and rebalance_months == strategy.REBALANCE_MONTHS)
+    st.button("Reset to notebook inputs", on_click=reset_inputs, disabled=is_default, width="stretch")
 
     st.markdown(
         """
 <div class="note"><b>Method</b>
-<span>Monthly adjusted prices (Yahoo Finance), Jan 2008 – Oct 2026. Simple returns,
-return ×12, volatility ×√12. Risk-free rate = BIL. Returns are net of the
-transaction cost on turnover (buys + sells) at each rebalancing. Beta is not
-annualized; max drawdown as in quantstats. Same code as the group notebook.</span></div>
+<span>Monthly Yahoo Finance prices, Feb 2008 – Oct 2026.<br>
+Returns net of transaction costs on rebalanced trades; risk-free rate = BIL.<br>
+Same calculations as the group notebook (prospectus Sections 2–4).</span></div>
 """,
         unsafe_allow_html=True,
     )
-
-is_default = (np.allclose(w_target, strategy.W_TARGET) and np.isclose(tc, strategy.TC)
-              and rebalance_months == strategy.REBALANCE_MONTHS)
 
 # ---------------------------------------------------------------------------
 # Data + calculations
@@ -222,6 +252,11 @@ bt = strategy.run_backtest(prices, w_target=w_target, tc=tc, rebalance_months=re
 m = strategy.compute_metrics(bt["p_net"], bt["bench_rets"], bt["rf_rets"])
 mp, mb = m["portfolio"], m["benchmark"]
 cum = bt["cum_df"]
+
+# Notebook baseline (default inputs), used to show what the user's changes do
+bt0 = strategy.run_backtest(prices)
+m0 = strategy.compute_metrics(bt0["p_net"], bt0["bench_rets"], bt0["rf_rets"])["portfolio"]
+show_base = not is_default
 
 # ---------------------------------------------------------------------------
 # Header
@@ -244,15 +279,23 @@ d_vol = mp["Annualized Volatility"] - mb["Annualized Volatility"]
 d_sh = mp["Sharpe Ratio"] - mb["Sharpe Ratio"]
 d_dd = mp["Maximum Drawdown"] - mb["Maximum Drawdown"]
 
+def base(v):
+    return v if show_base else None
+
+
 k1, k2, k3, k4 = st.columns(4)
 k1.markdown(kpi_card("Annualized return (net)", pct(mp["Annualized Return"]),
-                     delta_html(d_ret, d_ret >= 0, signed(d_ret)), "↗", dark=True), unsafe_allow_html=True)
+                     delta_html(d_ret, d_ret >= 0, signed(d_ret)), ICONS["return"], dark=True,
+                     baseline=base(pct(m0["Annualized Return"]))), unsafe_allow_html=True)
 k2.markdown(kpi_card("Annualized volatility", pct(mp["Annualized Volatility"]),
-                     delta_html(d_vol, d_vol <= 0, signed(d_vol)), "≈"), unsafe_allow_html=True)
+                     delta_html(d_vol, d_vol <= 0, signed(d_vol)), ICONS["volatility"],
+                     baseline=base(pct(m0["Annualized Volatility"]))), unsafe_allow_html=True)
 k3.markdown(kpi_card("Sharpe ratio", num(mp["Sharpe Ratio"]),
-                     delta_html(d_sh, d_sh >= 0, signed(d_sh, unit="", scale=1)), "◎"), unsafe_allow_html=True)
+                     delta_html(d_sh, d_sh >= 0, signed(d_sh, unit="", scale=1)), ICONS["sharpe"],
+                     baseline=base(num(m0["Sharpe Ratio"]))), unsafe_allow_html=True)
 k4.markdown(kpi_card("Maximum drawdown", pct(mp["Maximum Drawdown"]),
-                     delta_html(d_dd, d_dd >= 0, signed(d_dd)), "↘"), unsafe_allow_html=True)
+                     delta_html(d_dd, d_dd >= 0, signed(d_dd)), ICONS["drawdown"],
+                     baseline=base(pct(m0["Maximum Drawdown"]))), unsafe_allow_html=True)
 
 st.write("")
 
@@ -293,40 +336,75 @@ with c1:
 
 with c2:
     with st.container(border=True, key="card_rolling"):
-        card_header("Rolling 60-month beta and alpha", "Beta vs SPY (left) · alpha in % p.a. (right)",
+        card_header("Rolling 60-month beta and alpha", "Excess returns over BIL · alpha annualized",
                     legend=[("Beta", INK), ("Alpha", ACCENT)])
         r_beta, r_alpha = strategy.rolling_beta_alpha(bt["p_net"], bt["bench_rets"], bt["rf_rets"])
-        fig = go.Figure()
-        fig.add_trace(go.Scatter(x=r_beta.index, y=r_beta, name="Beta", line=dict(color=INK, width=2),
-                                 hovertemplate="%{y:.2f}"))
-        fig.add_trace(go.Scatter(x=r_alpha.index, y=1200 * r_alpha, name="Alpha (% p.a.)", yaxis="y2",
-                                 line=dict(color=ACCENT, width=2), hovertemplate="%{y:.2f}%"))
-        style_fig(fig, height=280, yformat=".2f")
-        fig.update_layout(yaxis2=dict(overlaying="y", side="right", showgrid=False, zeroline=False,
-                                      ticksuffix="%", tickformat=".1f", tickfont=dict(color=MUTED)))
+        fig = make_subplots(rows=2, cols=1, shared_xaxes=True, vertical_spacing=0.14,
+                            subplot_titles=("Beta", "Alpha (% p.a.)"))
+        fig.add_trace(go.Scatter(x=r_beta.index, y=r_beta, name="Beta", line=dict(color=INK, width=1.8),
+                                 hovertemplate="%{y:.2f}"), row=1, col=1)
+        fig.add_trace(go.Scatter(x=r_alpha.index, y=1200 * r_alpha, name="Alpha", line=dict(color=ACCENT, width=1.8),
+                                 hovertemplate="%{y:.2f}%"), row=2, col=1)
+        style_fig(fig, height=280)
+        fig.update_yaxes(tickformat=".2f", row=1, col=1)
+        fig.update_yaxes(tickformat=".0f", ticksuffix="%", row=2, col=1)
+        fig.update_layout(margin=dict(l=0, r=8, t=22, b=0))
+        fig.update_annotations(font=dict(size=12, color=MUTED), x=0, xanchor="left")
         show_fig(fig)
 
 # ---------------------------------------------------------------------------
 # Full metrics table
 # ---------------------------------------------------------------------------
 with st.container(border=True, key="card_summary"):
-    card_header("Performance summary", "Net portfolio vs SPY · excess returns over BIL")
+    card_header("Performance summary",
+                "Your scenario vs the notebook and SPY · excess returns over BIL" if show_base
+                else "Net portfolio vs SPY · excess returns over BIL")
 
+    final_p0 = bt0["cum_df"]["Portfolio (Net)"].iloc[-1]
+    # (label, scenario, notebook, SPY text, formatter, higher_is_better: True / False / None = neutral)
     rows = [
-        ("Annualized arithmetic return", pct(mp["Annualized Return"]), pct(mb["Annualized Return"])),
-        ("Annualized volatility", pct(mp["Annualized Volatility"]), pct(mb["Annualized Volatility"])),
-        ("Annualized Sharpe ratio", num(mp["Sharpe Ratio"]), num(mb["Sharpe Ratio"])),
-        ("Beta (not annualized)", num(mp["Beta (unannualized)"]), "1.00"),
-        ("Annualized alpha", pct(mp["Annualized Alpha"]), "0.00%"),
-        ("Annualized information ratio", num(mp["Information Ratio"]), "N/A"),
-        ("Maximum drawdown", pct(mp["Maximum Drawdown"]), pct(mb["Maximum Drawdown"])),
-        ("Average annual two-sided turnover", pct(bt["avg_turnover_per_year"], 1), "N/A"),
-        ("Growth of $1 (net)", f"${final_p:.2f}", f"${final_b:.2f}"),
+        ("Annualized arithmetic return", mp["Annualized Return"], m0["Annualized Return"], pct(mb["Annualized Return"]), "pct", True),
+        ("Annualized volatility", mp["Annualized Volatility"], m0["Annualized Volatility"], pct(mb["Annualized Volatility"]), "pct", False),
+        ("Annualized Sharpe ratio", mp["Sharpe Ratio"], m0["Sharpe Ratio"], num(mb["Sharpe Ratio"]), "num", True),
+        ("Beta (not annualized)", mp["Beta (unannualized)"], m0["Beta (unannualized)"], "1.00", "num", None),
+        ("Annualized alpha", mp["Annualized Alpha"], m0["Annualized Alpha"], "0.00%", "pct", True),
+        ("Annualized information ratio", mp["Information Ratio"], m0["Information Ratio"], "N/A", "num", True),
+        ("Maximum drawdown", mp["Maximum Drawdown"], m0["Maximum Drawdown"], pct(mb["Maximum Drawdown"]), "pct", True),
+        ("Average annual two-sided turnover", bt["avg_turnover_per_year"], bt0["avg_turnover_per_year"], "N/A", "pct1", False),
+        ("Growth of $1 (net)", final_p, final_p0, f"${final_b:.2f}", "usd", True),
     ]
-    body = "".join(f"<tr><td>{a}</td><td>{b}</td><td>{c}</td></tr>" for a, b, c in rows)
+    FMT = {"pct": pct, "num": num, "pct1": lambda x: pct(x, 1), "usd": lambda x: f"${x:.2f}"}
+
+    def change_cell(new, old, kind, better):
+        d = new - old
+        # Treat changes that round to zero at the displayed precision as "no change"
+        shown = {"pct": round(d * 100, 2), "pct1": round(d * 100, 1), "num": round(d, 2), "usd": round(d, 2)}[kind]
+        if shown == 0:
+            return '<td class="muted">–</td>'
+        txt = {"pct": signed(d), "pct1": signed(d, d=1), "num": signed(d, unit="", scale=1),
+               "usd": signed(d, unit="", scale=1).replace("+", "+$").replace("−", "−$")}[kind]
+        cls = "muted" if better is None else ("up" if (d > 0) == better else "down")
+        return f'<td><span class="{cls}">{txt}</span></td>'
+
+    if show_base:
+        head = "<tr><th>Metric</th><th>Your scenario</th><th>Notebook</th><th>Change</th><th>SPY</th></tr>"
+        body = "".join(
+            f"<tr><td>{lab}</td><td><b>{FMT[k](v)}</b></td><td>{FMT[k](v0)}</td>{change_cell(v, v0, k, better)}<td>{spy}</td></tr>"
+            for lab, v, v0, spy, k, better in rows)
+    else:
+        head = "<tr><th>Metric</th><th>Portfolio (net)</th><th>SPY</th></tr>"
+        body = "".join(f"<tr><td>{lab}</td><td>{FMT[k](v)}</td><td>{spy}</td></tr>"
+                       for lab, v, v0, spy, k, better in rows)
     weights_txt = " · ".join(f"{t} {w * 100:.0f}%" for t, w in zip(strategy.TICKERS, w_target))
     st.markdown(
-        f'<table class="metrics"><tr><th>Metric</th><th>Portfolio (net)</th><th>SPY</th></tr>{body}</table>'
+        f'<table class="metrics">{head}{body}</table>'
         f'<div class="card-sub" style="margin-top:10px">Weights used: {weights_txt}</div>',
         unsafe_allow_html=True,
     )
+
+st.markdown(
+    '<div class="footer">Data: Yahoo Finance via yfinance, monthly adjusted prices. '
+    'Backtested, hypothetical results; past performance does not guarantee future results. '
+    'For educational purposes only, not investment advice.</div>',
+    unsafe_allow_html=True,
+)
