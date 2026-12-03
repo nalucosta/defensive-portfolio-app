@@ -76,6 +76,8 @@ st.markdown(
 .kpi.dark .kpi-base { color:#B4B8BF; border-top-color:#2F2F2F; }
 .kpi-icon svg { display:block; }
 .total { font-size:13px; padding:8px 12px; border-radius:10px; margin:2px 0 14px 0; }
+.total-row { display:flex; justify-content:space-between; align-items:baseline; }
+.total-note { font-size:12px; margin-top:2px; opacity:0.85; }
 .total.ok { background:#F0FDF4; color:#166534; }
 .total.warn { background:#FFFBEB; color:#92400E; }
 .muted { color:#8A8F98; }
@@ -214,9 +216,11 @@ with st.sidebar:
         st.error("At least one weight must be above 0%.")
         st.stop()
     if abs(total - 100) < 1e-9:
-        st.markdown('<div class="total ok">Total <b>100%</b></div>', unsafe_allow_html=True)
+        st.markdown('<div class="total ok"><div class="total-row"><span>Total</span><b>100%</b></div></div>',
+                    unsafe_allow_html=True)
     else:
-        st.markdown(f'<div class="total warn">Total <b>{total:.0f}%</b> · rescaled to 100% for the backtest</div>',
+        st.markdown(f'<div class="total warn"><div class="total-row"><span>Total</span><b>{total:.0f}%</b></div>'
+                    '<div class="total-note">Rescaled to 100% for the backtest</div></div>',
                     unsafe_allow_html=True)
     w_target = np.array(raw_w) / total
 
